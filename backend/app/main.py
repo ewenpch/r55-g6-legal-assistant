@@ -4,6 +4,7 @@ from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
 from app.api.explain import router as explain_router
 from app.api.health import router as health_router
+from app.api.retrieval import router as retrieval_router
 
 
 def create_app() -> FastAPI:
@@ -16,6 +17,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(explain_router)
     app.include_router(documents_router)
+    app.include_router(retrieval_router)
     return app
 
 
