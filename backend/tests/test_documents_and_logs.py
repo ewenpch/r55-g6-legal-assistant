@@ -28,7 +28,11 @@ def make_pdf(pages: int = 1, text: str = "Le preneur s'engage à payer le loyer 
 def db_path(tmp_path):
     path = tmp_path / "test.db"
     app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None, llm_api_key="gsk_secret", llm_model="m", database_path=path
+        _env_file=None,
+        llm_api_key="gsk_secret",
+        llm_model="m",
+        database_path=path,
+        embedding_base_url="",
     )
     STATE["status"] = 200
 

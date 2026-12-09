@@ -28,7 +28,10 @@ def make_pdf() -> bytes:
 def client(tmp_path):
     # Aucune clé d'API et aucun faux LLM : ces fonctions ne doivent jamais appeler le modèle.
     app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None, llm_api_key="", database_path=tmp_path / "t.db"
+        _env_file=None,
+        llm_api_key="",
+        database_path=tmp_path / "t.db",
+        embedding_base_url="",
     )
     with TestClient(app) as c:
         yield c
