@@ -1,5 +1,4 @@
 import json
-import sqlite3
 import time
 from typing import Annotated
 
@@ -11,6 +10,7 @@ from app.api.auth import CurrentUser
 from app.api.health import get_http_client
 from app.api.retrieval import get_retrieval
 from app.config import Settings, get_settings
+from app.db import Connection, Db
 from app.db import Db
 from app.services import reperes
 from app.services.llm import LLMError, explain_clause
@@ -61,7 +61,7 @@ class LogItem(BaseModel):
 
 
 def _log_call(
-    db: sqlite3.Connection,
+    db: Connection,
     user_id: int,
     model: str,
     request: str,
