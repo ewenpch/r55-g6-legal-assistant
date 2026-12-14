@@ -21,7 +21,8 @@ Application d'aide à la compréhension de contrats (bail, travail, abonnement�
 | Backend | Python / FastAPI, validation Pydantic |
 | Extraction PDF | PyMuPDF (ou pdfplumber) |
 | LLM | API Groq (compatible OpenAI), `openai/gpt-oss-20b`, appelée côté serveur |
-| Stockage | SQLite (`backend/data/app.db`, ignoré par git) : comptes, sessions, historique |
+| Embeddings | Ollama local, `nomic-embed-text` (recherche sémantique, RAG) |
+| Stockage | SQLite (`backend/data/app.db`, ignoré par git) : comptes, sessions, historique, vecteurs ; PostgreSQL + pgvector en option |
 | Authentification | Mots de passe hachés avec bcrypt, session par cookie `HttpOnly` |
 | Tests | pytest (backend), Vitest (frontend) |
 | Qualité | Ruff, ESLint, Prettier |
@@ -33,6 +34,7 @@ Application d'aide à la compréhension de contrats (bail, travail, abonnement�
 - **Dépôt de PDF** (`POST /api/documents`) : validation (extension `.pdf`, vrai PDF lisible, ≤ 5 Mo, ≤ 10 pages, texte extractible, pas de mot de passe), un message distinct par cas d'échec ; le fichier et son texte sont conservés par utilisateur et peuvent être listés, relus (`GET /api/documents[/{id}]`) ou supprimés (`DELETE`). Le document déposé se sélectionne pour poser une question dessus (voir « Question sur un document »).
 - **Repères du document, sans IA** (`GET /api/documents/{id}/reperes`) : montants, dates, durées (avec page et contexte) et termes juridiques courants définis en une phrase, détectés par expressions régulières et glossaire fixe.
 - **Recherche dans le document, sans IA** (`GET /api/documents/{id}/search?q=…`) : toutes les occurrences d'un mot ou d'une expression, avec page et extrait.
+- **Recherche sémantique** (`GET /api/documents/{id}/retrieve?q=…`) : passages les plus proches de la question (embeddings Ollama), avec page et score ; `POST /api/documents/{id}/index` recalcule les vecteurs.
 - **Journal des appels à l'IA** (`GET /api/llm-logs`) : chaque appel au LLM est enregistré (demande, réponse, durée, modèle, erreur éventuelle) et affiché à l'utilisateur ; la clé n'y figure jamais.
 - **Extraction** du texte page par page avec conservation du numéro de page *(prévu)*.
 - **Détection** du type de contrat et **résumé** en langage clair.
@@ -67,6 +69,25 @@ Code : `backend/app/services/reperes.py` (fonctions pures) et routes dans `backe
 - Clause introuvable (« clause 9 ») : le modèle le dit sans rien inventer, `extrait` est vide.
 - Le journal et l'historique ne gardent que `[nom.pdf] demande`, pas le document entier.
 - Sans `document_id`, le mode « clause collée » est inchangé.
+
+### Recherche sémantique et RAG
+
+Les documents sont découpés en blocs (~500 tokens, coupés sur les titres d'articles) puis vectorisés
+localement par Ollama (`nomic-embed-text`) à l'upload. Le score est une similarité cosinus.
+
+- `GET /api/documents/{id}/retrieve?q=…&top_k=5` : passages les plus proches, avec page et score.
+- `POST /api/documents/{id}/index` : recalcule blocs et vecteurs (utile après un changement de modèle).
+- `POST /api/explain` avec `document_id` : au lieu d'envoyer le document complet au LLM, le serveur
+  sélectionne les passages pertinents (recherche sémantique + références « article N »/« clause N »)
+  et les place dans `<document>`. La vérification de citation reste faite sur le texte intégral.
+- Repli : si Ollama est indisponible et que le document tient sous 60 000 caractères, le document
+  complet est envoyé comme avant ; sinon la réponse est une erreur 503 explicite.
+- Confidentialité : les embeddings sont calculés en local, le texte n'est pas envoyé à un service
+  d'embedding distant.
+
+Vérification : `ollama pull nomic-embed-text`, puis déposer un PDF et appeler `retrieve`. Les vecteurs
+sont stockés dans la table `chunks` (SQLite, float32) ; avec `VECTOR_STORE=postgres` et `DATABASE_URL`
+ils vont dans une colonne `vector` PostgreSQL (extension `pgvector`).
 
 ### Journal des appels au LLM
 
@@ -119,6 +140,7 @@ r55-g6-legal-assistant/
 - Python 3.11+
 - Node.js 20+ (npm)
 - Une clé d'API Groq (console.groq.com → API Keys)
+- Ollama avec `nomic-embed-text` pour la recherche sémantique (facultatif : sans lui, le RAG est désactivé et `/api/explain` reste fonctionnel)
 
 **Installation**
 
@@ -133,6 +155,9 @@ python -m venv .venv
 # Linux/macOS : source .venv/bin/activate
 pip install -e .
 cp .env.example .env   # puis renseigner LLM_API_KEY (ne jamais commiter .env)
+
+# Embeddings locaux (facultatif, pour la recherche sémantique et le RAG)
+ollama pull nomic-embed-text
 
 # Frontend
 cd ../frontend
@@ -151,6 +176,12 @@ Configuration via un fichier `.env` à la racine de `backend/` :
 | `MAX_PAGES` | Nombre de pages maximum acceptées | `10` |
 | `MAX_SIZE_MB` | Taille de fichier maximum (Mo) | `5` |
 | `RESULT_TTL_SECONDS` | Durée de conservation en mémoire | `3600` |
+| `EMBEDDING_BASE_URL` | URL d'Ollama pour les embeddings (vide : RAG désactivé) | `http://localhost:11434` |
+| `EMBEDDING_MODEL` | Modèle d'embedding Ollama | `nomic-embed-text` |
+| `EMBEDDING_DIM` | Dimension des vecteurs | `768` |
+| `VECTOR_STORE` | Store des vecteurs : `sqlite` ou `postgres` | `sqlite` |
+| `DATABASE_URL` | DSN PostgreSQL quand `VECTOR_STORE=postgres` | *(vide)* |
+| `RAG_ENABLED` | Utilise les passages pertinents dans `/api/explain` | `true` |
 
 ## Commande de lancement
 

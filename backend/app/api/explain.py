@@ -9,9 +9,12 @@ from pydantic import BaseModel, field_validator
 
 from app.api.auth import CurrentUser
 from app.api.health import get_http_client
+from app.api.retrieval import get_retrieval
 from app.config import Settings, get_settings
 from app.db import Db
+from app.services import reperes
 from app.services.llm import LLMError, explain_clause
+from app.services.retrieval import RetrievalService, format_context
 
 router = APIRouter(prefix="/api", tags=["explain"])
 
@@ -84,6 +87,47 @@ class HistoryItem(BaseModel):
     created_at: str
 
 
+async def _document_context(
+    *,
+    service: RetrievalService,
+    settings: Settings,
+    user_id: int,
+    document_id: int,
+    content: bytes,
+    full_text: str,
+    question: str,
+) -> tuple[str, bool]:
+    """Passages pertinents via RAG, sinon repli sur le document complet."""
+    if settings.rag_enabled and settings.embedding_base_url:
+        try:
+            pages = reperes.extract_pages(content)
+            await service.ensure_indexed(
+                user_id=user_id,
+                document_id=document_id,
+                pages=pages,
+                budget_tokens=settings.chunk_budget_tokens,
+            )
+            passages = await service.retrieve_for_question(
+                user_id=user_id,
+                document_id=document_id,
+                question=question,
+                top_k=settings.rag_top_k,
+                min_score=settings.rag_min_score,
+            )
+            context = format_context(passages, settings.rag_max_context_chars)
+            if context:
+                return context, True
+        except Exception:
+            pass
+    if settings.rag_fallback_full_document and len(full_text) <= MAX_DOCUMENT_CHARS:
+        return full_text, False
+    raise HTTPException(
+        status_code=503,
+        detail="La recherche sémantique est indisponible et le document est trop long"
+        " pour être analysé en entier.",
+    )
+
+
 @router.post("/explain")
 async def explain(
     body: ExplainRequest,
@@ -91,27 +135,36 @@ async def explain(
     db: Db,
     client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
     settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[RetrievalService, Depends(get_retrieval)],
 ) -> ExplainResponse:
+    context_text: str | None = None
     document_text: str | None = None
     label = body.text
     if body.document_id is not None:
         row = db.execute(
-            "SELECT filename, text FROM documents WHERE id = ? AND user_id = ?",
+            "SELECT filename, text, content FROM documents WHERE id = ? AND user_id = ?",
             (body.document_id, user.id),
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Document introuvable.")
-        if len(row["text"]) > MAX_DOCUMENT_CHARS:
-            raise HTTPException(
-                status_code=422, detail="Ce document est trop long pour être analysé."
-            )
         document_text = row["text"]
         # le document entier n'est pas rejoué dans le journal
         label = f"[{row['filename']}] {body.text}"
+        context_text, _ = await _document_context(
+            service=service,
+            settings=settings,
+            user_id=user.id,
+            document_id=body.document_id,
+            content=row["content"],
+            full_text=document_text,
+            question=body.text,
+        )
 
     started = time.perf_counter()
     try:
-        result = await explain_clause(client, settings, body.text, document_text)
+        result = await explain_clause(
+            client, settings, body.text, context_text if body.document_id else None
+        )
     except LLMError as exc:
         _log_call(db, user.id, settings.llm_model, label, None, exc.message, started)
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from None
