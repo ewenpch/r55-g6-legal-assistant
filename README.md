@@ -247,3 +247,43 @@ Sans `TURSO_DATABASE_URL` sur Vercel, le backend retombe sur `/tmp/app.db`, non 
 - [Cahier des charges](docs/CDC.md)
 - [Découpage en tâches](docs/taches.md)
 - [Kanban (GitHub Project)](https://github.com/users/ewenpch/projects/3)
+# Partie Agent : boucle, mémoire et accord (C et D)
+
+L'agent s'exécute sur FastAPI : navigateur → `/api/agent` → boucle Groq →
+registre d'outils serveur → résultats → réponse. Les clés restent sur le serveur.
+Le registre existant conserve ses outils de lecture. L'équipe Outils peut fournir
+les actions via `get_agent_tools` dans `app/api/agent.py`.
+
+La mémoire conserve au plus dix échanges en RAM, par session authentifiée et par
+document. Elle expire après trente minutes d'inactivité et disparaît à la
+déconnexion ou au redémarrage. `DELETE /api/agent/memory?document_id=…` efface une
+conversation et sa proposition en attente. Aucun résultat brut d'outil n'est gardé
+entre deux requêtes. Les messages et réponses restent des données potentiellement
+sensibles : utiliser des contrats et demandes fictifs pendant les démonstrations.
+Le cache est limité à 256 conversations ; un déploiement avec plusieurs processus
+nécessite un magasin de sessions partagé fourni par l'équipe Stockage.
+
+Pour enregistrer une action, l'équipe Outils fournit un `Tool` avec
+`requires_confirmation=True` et une fonction `validate(arguments)` qui vérifie
+les règles métier. Le serveur vérifie également les champs obligatoires, les
+types primitifs, les valeurs enum et les paramètres supplémentaires. L'action
+n'est pas exécutée pendant la boucle. La réponse contient `confirmation` avec
+`id`, `outil`, `description` et `arguments` ; le frontend peut présenter ces valeurs.
+Les outils de lecture restent disponibles sans confirmation.
+
+Le bouton Confirmer/Annuler appelle `POST /api/agent/actions/decision` avec
+`{"action_id":"…","confirmer":true,"document_id":1}` (false pour annuler).
+Le serveur reprend les paramètres conservés, revérifie l'accès au document et les
+règles métier, puis consomme la proposition avant exécution. Une proposition
+expire après trente minutes ; un second clic ou une autre session ne peut pas
+l'exécuter. Une nouvelle question est refusée tant que la décision est en attente.
+La prochaine question reprend la conversation après la décision.
+
+La boucle est limitée à cinq tours et huit demandes d'outil par tour ; une demande
+persistante au dernier tour produit un message de limite atteinte. Les appels
+inconnus, JSON invalides et paramètres incorrects renvoient une erreur à l'agent.
+
+Vérification locale : `cd backend` puis
+`python -m pytest tests/test_agent.py tests/test_agent_runtime.py -q`.
+Les confirmations sont testées avec une action fictive ; l'outil métier et la carte
+React sont des points de raccordement pour les rôles Outils et Interface.
