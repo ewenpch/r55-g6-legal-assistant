@@ -60,3 +60,15 @@ export interface SearchResult {
   total: number
   resultats: { page: number; extrait: string }[]
 }
+
+export interface AgentStep {
+  outil: string
+  arguments: Record<string, unknown>
+  resultat: string
+}
+
+export interface AgentAnswer {
+  reponse: string
+  etapes: AgentStep[]
+  tours: number
+}

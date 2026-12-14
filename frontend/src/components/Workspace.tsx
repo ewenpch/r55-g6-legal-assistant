@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useDocuments } from '../hooks/useDocuments'
 import { useExplainClause } from '../hooks/useExplainClause'
+import { AgentPanel } from './AgentPanel'
 import { AnswerCard } from './AnswerCard'
 import { ClauseForm } from './ClauseForm'
 import { DocumentsPanel } from './DocumentsPanel'
@@ -60,6 +61,11 @@ export function Workspace({ onExpired }: WorkspaceProps) {
         </div>
       </main>
       <div className="app__extra">
+        <AgentPanel
+          document={docs.selected}
+          onExpired={onExpired}
+          onDone={onDone}
+        />
         {docs.selected && (
           <DocumentTools key={docs.selected.id} document={docs.selected} />
         )}
