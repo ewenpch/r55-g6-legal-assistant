@@ -1,12 +1,18 @@
-"""Dépôt de PDF : validation, extraction du texte page par page, conservation par utilisateur."""
+"""D├®p├┤t de PDF : validation, extraction du texte page par page, conservation par utilisateur."""
+
+from typing import Annotated
 
 import pymupdf
-from fastapi import APIRouter, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from app.api.auth import CurrentUser
+from app.api.retrieval import get_retrieval
+from app.config import Settings, get_settings
 from app.db import Db
 from app.services import reperes
+from app.services.embeddings import EmbeddingError
+from app.services.retrieval import RetrievalService
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -21,14 +27,15 @@ class DocumentSummary(BaseModel):
     size: int
     pages: int
     created_at: str
+    indexed: bool = False
 
 
 class DocumentDetail(DocumentSummary):
     text: str
 
 
-def _extract_text(data: bytes) -> tuple[int, str]:
-    """Renvoie (nombre de pages, texte) ou lève une HTTPException au message distinct."""
+def _extract_text(data: bytes) -> tuple[int, str, list[str]]:
+    """Renvoie (nombre de pages, texte joint, texte par page) ou l├¿ve une HTTPException."""
     if not data.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="Ce fichier n'est pas un vrai PDF.")
     try:
@@ -37,41 +44,61 @@ def _extract_text(data: bytes) -> tuple[int, str]:
         raise HTTPException(status_code=400, detail="Ce PDF est illisible ou corrompu.") from None
     with doc:
         if doc.needs_pass:
-            raise HTTPException(status_code=400, detail="Ce PDF est protégé par un mot de passe.")
+            raise HTTPException(status_code=400, detail="Ce PDF est prot├®g├® par un mot de passe.")
         if doc.page_count > MAX_PAGES:
             raise HTTPException(
                 status_code=422,
                 detail=f"Ce PDF a {doc.page_count} pages ({MAX_PAGES} maximum).",
             )
-        text = "\n\n".join(page.get_text().strip() for page in doc).strip()
+        page_texts = [page.get_text().strip() for page in doc]
+        text = "\n\n".join(page_texts).strip()
         pages = doc.page_count
     if len(text) < MIN_TEXT_CHARS:
         raise HTTPException(
             status_code=422,
-            detail="Aucun texte extractible : ce PDF est peut-être un scan.",
+            detail="Aucun texte extractible : ce PDF est peut-├¬tre un scan.",
         )
-    return pages, text
+    return pages, text, page_texts
 
 
 @router.post("", status_code=201)
-async def upload(file: UploadFile, user: CurrentUser, db: Db) -> DocumentSummary:
+async def upload(
+    file: UploadFile,
+    user: CurrentUser,
+    db: Db,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[RetrievalService, Depends(get_retrieval)],
+) -> DocumentSummary:
     filename = (file.filename or "").strip()
     if not filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Seuls les fichiers .pdf sont acceptés.")
+        raise HTTPException(status_code=400, detail="Seuls les fichiers .pdf sont accept├®s.")
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Le fichier dépasse 5 Mo.")
-    pages, text = _extract_text(data)
+        raise HTTPException(status_code=413, detail="Le fichier d├®passe 5 Mo.")
+    pages, text, page_texts = _extract_text(data)
     cursor = db.execute(
         "INSERT INTO documents (user_id, filename, size, pages, text, content)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (user.id, filename[:200], len(data), pages, text, data),
     )
+    document_id = cursor.lastrowid
+    indexed = False
+    if settings.embedding_base_url:
+        try:
+            count = await service.index_document(
+                user_id=user.id,
+                document_id=document_id,
+                pages=page_texts,
+                budget_tokens=settings.chunk_budget_tokens,
+            )
+            indexed = count > 0
+        except EmbeddingError:
+            indexed = False
     row = db.execute(
         "SELECT id, filename, size, pages, created_at FROM documents WHERE id = ?",
-        (cursor.lastrowid,),
+        (document_id,),
     ).fetchone()
-    return DocumentSummary(**dict(row))
+    return DocumentSummary(**dict(row), indexed=indexed)
 
 
 @router.get("")
@@ -107,7 +134,7 @@ def _pages_of(document_id: int, user: CurrentUser, db: Db) -> list[str]:
 
 @router.get("/{document_id}/reperes")
 def get_reperes(document_id: int, user: CurrentUser, db: Db) -> dict[str, list[dict]]:
-    """Montants, dates, durées et termes juridiques du document, sans IA."""
+    """Montants, dates, dur├®es et termes juridiques du document, sans IA."""
     return reperes.find_reperes(_pages_of(document_id, user, db))
 
 

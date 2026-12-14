@@ -1,8 +1,15 @@
+export interface SourceRef {
+  page_start: number
+  page_end: number
+  score: number
+}
+
 export interface Answer {
   en_clair: string
   a_retenir: string[]
   /** Clause citée mot pour mot (question sur un document), vérifiée par le serveur. */
   extrait?: string
+  sources?: SourceRef[]
 }
 
 export interface ErrorBody {
