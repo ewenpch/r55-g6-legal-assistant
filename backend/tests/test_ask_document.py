@@ -28,7 +28,10 @@ def _setup(tmp_path):
     SEEN.clear()
     REPLY["extrait"] = CLAUSE_3
     app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None, llm_api_key="k", database_path=tmp_path / "t.db"
+        _env_file=None,
+        llm_api_key="k",
+        database_path=tmp_path / "t.db",
+        embedding_base_url="",
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
