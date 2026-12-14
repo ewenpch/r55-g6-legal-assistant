@@ -1535,6 +1535,49 @@ input {
   line-height: 1.5;
 }
 
+/* Agent */
+.agent {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent__answer {
+  display: grid;
+  gap: 12px;
+}
+
+.agent__reply {
+  padding: 12px 14px;
+  border-left: 2px solid var(--gold-500);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(217, 182, 106, 0.05);
+  color: var(--text-200);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.agent__steps summary {
+  color: var(--text-400);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.agent__steps ol {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 20px;
+  color: var(--text-300);
+  font-size: 0.88rem;
+}
+
+.agent__steps p {
+  margin-top: 3px;
+  color: var(--text-500);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
 /* Citation du document dans la réponse */
 .answer__quote {
   margin: 0;
@@ -1646,7 +1689,8 @@ input {
     align-items: start;
   }
 
-  .app__extra > .tools {
+  .app__extra > .tools,
+  .app__extra > .agent {
     grid-column: 1 / -1;
   }
 }

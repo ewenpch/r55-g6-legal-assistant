@@ -11,7 +11,6 @@ from app.api.health import get_http_client
 from app.api.retrieval import get_retrieval
 from app.config import Settings, get_settings
 from app.db import Connection, Db
-from app.db import Db
 from app.services import reperes
 from app.services.llm import LLMError, explain_clause
 from app.services.retrieval import RetrievalService, format_context

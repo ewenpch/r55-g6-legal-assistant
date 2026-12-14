@@ -35,6 +35,7 @@ Application d'aide à la compréhension de contrats (bail, travail, abonnement�
 - **Repères du document, sans IA** (`GET /api/documents/{id}/reperes`) : montants, dates, durées (avec page et contexte) et termes juridiques courants définis en une phrase, détectés par expressions régulières et glossaire fixe.
 - **Recherche dans le document, sans IA** (`GET /api/documents/{id}/search?q=…`) : toutes les occurrences d'un mot ou d'une expression, avec page et extrait.
 - **Recherche sémantique** (`GET /api/documents/{id}/retrieve?q=…`) : passages les plus proches de la question (embeddings Ollama), avec page et score ; `POST /api/documents/{id}/index` recalcule les vecteurs.
+- **Agent à outils** (`POST /api/agent`) : l'IA choisit elle-même ses outils (recherche dans le PDF, lecture d'une page, repères, définition, calcul d'échéance) pour répondre à une question libre, 5 tours au maximum (voir plus bas).
 - **Journal des appels à l'IA** (`GET /api/llm-logs`) : chaque appel au LLM est enregistré (demande, réponse, durée, modèle, erreur éventuelle) et affiché à l'utilisateur ; la clé n'y figure jamais.
 - **Extraction** du texte page par page avec conservation du numéro de page *(prévu)*.
 - **Détection** du type de contrat et **résumé** en langage clair.
@@ -88,6 +89,30 @@ localement par Ollama (`nomic-embed-text`) à l'upload. Le score est une similar
 Vérification : `ollama pull nomic-embed-text`, puis déposer un PDF et appeler `retrieve`. Les vecteurs
 sont stockés dans la table `chunks` (SQLite, float32) ; avec `VECTOR_STORE=postgres` et `DATABASE_URL`
 ils vont dans une colonne `vector` PostgreSQL (extension `pgvector`).
+
+### Agent à outils (function calling)
+
+Un **agent** = un LLM qui peut **utiliser des outils**. Panneau « Demander à l'agent » de l'interface, route `POST /api/agent` (`{"message": "...", "document_id": 7}` → `{"reponse": "...", "etapes": [{"outil", "arguments", "resultat"}], "tours": 2}`).
+
+- Code : `backend/app/services/agent.py` (outils + boucle), `backend/app/api/agent.py` (route), prompt [`backend/prompts/agent.md`](backend/prompts/agent.md).
+- **La boucle** : l'application envoie la question **et la fiche des outils** (`tools`, format OpenAI/Groq) ; le LLM répond soit par un appel d'outil (`tool_calls`), que le serveur exécute puis renvoie (message `role: "tool"`), soit par la réponse finale. **5 tours au maximum** : au 5ᵉ, `tool_choice: "none"` oblige le modèle à répondre avec ce qu'il a.
+- **La mémoire** : la conversation de la requête (demandes d'outils et résultats) est renvoyée à chaque tour.
+- **Les outils** (une fonction + une fiche nom / description / paramètres) :
+
+| Outil | Rôle | Type |
+|---|---|---|
+| `rechercher_dans_document` | Occurrences exactes d'un mot, avec page et extrait (`reperes.search`) | Lecture |
+| `chercher_passages` | Le RAG devient un outil : passages proches de la question (Ollama ; sinon renvoie l'info « indisponible ») | Lecture |
+| `lire_page` | Texte complet d'une page | Lecture |
+| `lister_reperes` | Montants, dates, durées, termes détectés | Lecture |
+| `definir_terme` | Définition tirée du glossaire relu | Lecture |
+| `calculer_echeance` | Date + durée (fin de préavis…), calcul exact plutôt que « de tête » | Lecture |
+
+  Les quatre premiers ne sont proposés que si un document est sélectionné (et seulement les documents de l'utilisateur : 404 sinon).
+- **Sans danger** : tous les outils **regardent** ou **calculent**, aucun ne modifie quoi que ce soit ; l'agent peut donc s'en servir sans demander l'accord de l'utilisateur. Un outil qui *agirait* (ajouter un rappel, envoyer un mail…) devrait passer par une confirmation.
+- **Robustesse** : outil inconnu, arguments invalides ou page hors limites → le message d'erreur est renvoyé au LLM comme résultat (il peut corriger), pas d'exception. Groq `tool_use_failed` → nouvel essai, comme `json_validate_failed`. Chaque résultat est tronqué à 4 000 caractères.
+- **Transparence** : l'interface affiche les outils utilisés et leur résultat ; le journal des appels garde `[agent] question` et la liste des outils.
+- Tests : `backend/tests/test_agent.py` (faux LLM scripté : appel d'outil puis réponse, limite de 5 tours, erreurs d'outil, 401/404/422/503).
 
 ### Journal des appels au LLM
 
