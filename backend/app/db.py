@@ -1,4 +1,10 @@
-"""Accès SQLite (bibliothèque standard, sans ORM)."""
+"""Accès à la base, sans ORM.
+
+- En local : fichier SQLite (bibliothèque standard `sqlite3`).
+- En production : Turso (SQLite hébergé), dès que TURSO_DATABASE_URL est défini.
+Les deux exposent la même interface (`execute`, `fetchone`, `row["col"]`...) et
+le même SQL : les routes n'ont pas à savoir laquelle elles utilisent.
+"""
 
 import sqlite3
 from collections.abc import Iterator
@@ -7,6 +13,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.config import Settings, get_settings
+from app.turso import TursoConnection
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -53,9 +60,14 @@ CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_explanations_user ON explanations(user_id, id);
 """
 
+Connection = sqlite3.Connection | TursoConnection
 
-def get_db(settings: Annotated[Settings, Depends(get_settings)]) -> Iterator[sqlite3.Connection]:
-    """Une connexion par requête ; crée le fichier et les tables au besoin."""
+# Bases Turso dont le schéma a déjà été créé par ce processus (un aller-retour réseau
+# de moins par requête).
+_turso_ready: set[str] = set()
+
+
+def _sqlite(settings: Settings) -> Iterator[sqlite3.Connection]:
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.database_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -68,4 +80,20 @@ def get_db(settings: Annotated[Settings, Depends(get_settings)]) -> Iterator[sql
         conn.close()
 
 
-Db = Annotated[sqlite3.Connection, Depends(get_db)]
+def _turso(settings: Settings) -> Iterator[TursoConnection]:
+    conn = TursoConnection(settings.turso_database_url, settings.turso_auth_token)
+    if settings.turso_database_url not in _turso_ready:
+        conn.executescript(SCHEMA)
+        _turso_ready.add(settings.turso_database_url)
+    yield conn
+
+
+def get_db(settings: Annotated[Settings, Depends(get_settings)]) -> Iterator[Connection]:
+    """Une connexion par requête ; crée les tables au besoin."""
+    if settings.turso_database_url:
+        yield from _turso(settings)
+    else:
+        yield from _sqlite(settings)
+
+
+Db = Annotated[Connection, Depends(get_db)]

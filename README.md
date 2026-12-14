@@ -79,7 +79,7 @@ Code : `backend/app/api/documents.py` (PyMuPDF pour l'extraction). Codes d'erreu
 ### Authentification
 
 - Routes : `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` (code dans `backend/app/api/auth.py`).
-- **Mots de passe** : hachés avec bcrypt (sel intégré, coût 12), jamais stockés en clair. Vérification : `sqlite3 backend/data/app.db "select email, password_hash from users"` → hash en `$2b$12$…`. Longueur : 8 caractères min, 72 octets max (limite de bcrypt).
+- **Mots de passe** : hachés avec bcrypt (sel intégré, coût 12), jamais stockés en clair. Vérification : `sqlite3 backend/data/app.db "select email, password_hash from users"` (ou `turso db shell` en production) → hash en `$2b$12$…`. Longueur : 8 caractères min, 72 octets max (limite de bcrypt).
 - **Session** : jeton aléatoire envoyé dans un cookie `HttpOnly` + `SameSite=Lax` (`Secure` avec `COOKIE_SECURE=true` derrière HTTPS). Seul son hash SHA-256 est stocké en base ; valable 7 jours ; la déconnexion le supprime côté serveur.
 - **Pages protégées** : la dépendance `current_user` renvoie 401 sans session valide ; l'interface revient alors à l'écran de connexion. L'historique est filtré par `user_id` côté serveur.
 - Message de connexion identique pour « e-mail inconnu » et « mauvais mot de passe » (pas d'énumération de comptes).
@@ -148,6 +148,8 @@ Configuration via un fichier `.env` à la racine de `backend/` :
 | `LLM_BASE_URL` | URL de l'API compatible OpenAI | `https://api.groq.com/openai/v1` |
 | `LLM_API_KEY` | Clé d'API Groq (secrète) | *(vide)* |
 | `LLM_MODEL` | Modèle utilisé | `openai/gpt-oss-20b` |
+| `TURSO_DATABASE_URL` | Base Turso (`libsql://….turso.io`) ; vide = fichier SQLite local `backend/data/app.db` | *(vide)* |
+| `TURSO_AUTH_TOKEN` | Jeton d'accès à la base Turso (secret) | *(vide)* |
 | `MAX_PAGES` | Nombre de pages maximum acceptées | `10` |
 | `MAX_SIZE_MB` | Taille de fichier maximum (Mo) | `5` |
 | `RESULT_TTL_SECONDS` | Durée de conservation en mémoire | `3600` |
@@ -170,9 +172,19 @@ npm run dev
 
 `vercel.json` déclare deux services dans un même projet : `backend` (FastAPI, dossier `backend/`) et `frontend` (Vite, dossier `frontend/`). Les requêtes `/api/*` vont au backend, tout le reste au frontend ; le navigateur appelle `/api/...` en relatif, sans CORS ni binding. Test local de l'ensemble : `vercel dev`.
 
-Variables d'environnement à définir dans le projet Vercel : `LLM_API_KEY` (secrète), `LLM_BASE_URL`, `LLM_MODEL` et `COOKIE_SECURE=true`.
+Variables d'environnement à définir dans le projet Vercel : `LLM_API_KEY` (secrète), `LLM_BASE_URL`, `LLM_MODEL`, `COOKIE_SECURE=true`, `TURSO_DATABASE_URL` et `TURSO_AUTH_TOKEN` (secret).
 
-⚠️ **SQLite n'est pas persistant sur Vercel** : le disque est en lecture seule sauf `/tmp`, qui est éphémère (le fichier `/tmp/app.db` est utilisé automatiquement). Comptes, sessions et historique peuvent disparaître à tout moment : acceptable pour une démo, pas pour la production (il faudrait une base hébergée, par exemple Postgres).
+### Base de données : Turso
+
+Sur Vercel, le disque est en lecture seule sauf `/tmp`, éphémère et propre à chaque instance : un fichier SQLite y perdrait comptes, sessions et documents. En production, la base est donc hébergée chez [Turso](https://turso.tech) (SQLite hébergé, offre gratuite) : même schéma, mêmes requêtes SQL.
+
+- **Choix automatique** (`backend/app/db.py`) : si `TURSO_DATABASE_URL` est défini, le backend utilise Turso ; sinon le fichier SQLite local. Les tables sont créées au premier appel, rien à migrer à la main.
+- **Client** : `backend/app/turso.py` parle à l'API HTTP de Turso (`/v2/pipeline`) avec `httpx`, en imitant `sqlite3` (`execute`, `fetchone`, `row["col"]`, `IntegrityError`). Chaque requête SQL est validée aussitôt (pas de transaction entre deux appels).
+- **Créer la base** (une fois) : avec la [CLI Turso](https://docs.turso.tech/cli/introduction), `turso db create legal-assistant`, puis `turso db show legal-assistant --url` (→ `TURSO_DATABASE_URL`) et `turso db tokens create legal-assistant` (→ `TURSO_AUTH_TOKEN`). Même chose possible depuis le tableau de bord web de Turso, ou via l'intégration Turso de la marketplace Vercel, qui renseigne ces deux variables.
+- **Consulter les données** : `turso db shell legal-assistant` (par exemple `select email, created_at from users;`).
+- **Tests** : `backend/tests/test_turso.py` fait tourner l'application contre un faux serveur Turso adossé à SQLite.
+
+Sans `TURSO_DATABASE_URL` sur Vercel, le backend retombe sur `/tmp/app.db`, non persistant : à réserver à une démo.
 
 ## Documentation
 
