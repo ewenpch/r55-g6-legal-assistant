@@ -12,6 +12,7 @@ from pydantic import BaseModel, field_validator
 
 from app.config import Settings, get_settings
 from app.db import Connection, Db
+from app.services.agent_memory import forget_session
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -137,6 +138,7 @@ def logout(
 ) -> None:
     if session:
         db.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(session),))
+        forget_session(_hash_token(session))
     response.delete_cookie(COOKIE_NAME)
 
 

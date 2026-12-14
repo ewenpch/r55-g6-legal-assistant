@@ -10,10 +10,11 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.agent import get_agent_tools
 from app.api.health import get_http_client
 from app.config import Settings, get_settings
 from app.main import app
-from app.services.agent import add_duration, build_tools, calculer_echeance, run_tool
+from app.services.agent import Tool, add_duration, build_tools, calculer_echeance, run_tool
 
 PAGE_1 = "Article 1 - Le loyer mensuel est de 750 euros."
 PAGE_2 = "Article 7 - Le préavis du locataire est de trois mois."
@@ -233,3 +234,61 @@ def test_calculer_echeance_and_errors() -> None:
 def test_definir_terme_uses_the_glossary() -> None:
     assert "Délai à respecter" in _run_tool("definir_terme", '{"terme": "Préavis"}')
     assert '"definition": null' in _run_tool("definir_terme", '{"terme": "usufruit"}')
+
+
+def test_agent_remembers_followup_and_can_clear_memory() -> None:
+    SCRIPT.extend([answer("Le préavis"), answer("Suite"), answer("Nouvelle conversation")])
+    with TestClient(app) as client:
+        _login(client)
+        client.post("/api/agent", json={"message": "Explique le préavis"})
+        client.post("/api/agent", json={"message": "Et sa durée ?"})
+        assert SEEN[1]["messages"][1]["content"] == "Explique le préavis"
+        assert client.delete("/api/agent/memory").status_code == 204
+        client.post("/api/agent", json={"message": "Bonjour"})
+    assert len(SEEN[2]["messages"]) == 2
+
+
+def test_confirmation_api_is_session_bound_and_cannot_replay() -> None:
+    executed = []
+
+    async def execute(args):
+        executed.append(args)
+        return "Fait"
+
+    tool = Tool(
+        "action_test",
+        "Action fictive",
+        {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        execute,
+        requires_confirmation=True,
+        validate=lambda args: None,
+    )
+    app.dependency_overrides[get_agent_tools] = lambda: lambda document: [tool]
+    SCRIPT.append(tool_call(tool.name, {}))
+    with TestClient(app) as client, TestClient(app) as other:
+        _login(client)
+        _login(other, "autre@exemple.fr")
+        response = client.post("/api/agent", json={"message": "Fais cette action"})
+        assert response.status_code == 200
+        identifier = response.json()["confirmation"]["id"]
+        assert executed == []
+        body = {"action_id": identifier, "confirmer": True}
+        assert other.post("/api/agent/actions/decision", json=body).status_code == 409
+        assert client.post("/api/agent/actions/decision", json=body).status_code == 200
+        assert executed == [{}]
+        assert client.post("/api/agent/actions/decision", json=body).status_code == 409
+
+
+def test_logout_starts_with_empty_agent_memory() -> None:
+    SCRIPT.extend([answer("Première réponse"), answer("Seconde réponse")])
+    with TestClient(app) as client:
+        _login(client)
+        client.post("/api/agent", json={"message": "Ancienne demande"})
+        client.post("/api/auth/logout")
+        client.post("/api/auth/login", json={"email": "a@b.fr", "password": "motdepasse1"})
+        client.post("/api/agent", json={"message": "Nouvelle demande"})
+    assert len(SEEN[1]["messages"]) == 2

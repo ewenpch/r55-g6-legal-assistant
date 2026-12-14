@@ -3,8 +3,8 @@
 La boucle : le LLM choisit un outil, l'application l'exécute, le LLM regarde le résultat,
 et ainsi de suite jusqu'à la réponse finale, 5 tours au maximum.
 
-Tous les outils sont en LECTURE : ils regardent le document ou calculent, ils ne modifient
-rien. L'agent peut donc s'en servir librement, sans demander l'accord de l'utilisateur.
+Le registre par défaut fournit les lectures. Une action enregistrée avec
+requires_confirmation suspend la boucle et attend une décision utilisateur séparée.
 """
 
 import calendar
@@ -28,6 +28,7 @@ MAX_RESULT_CHARS = 4000
 MAX_SUMMARY_CHARS = 300
 
 ToolFn = Callable[[dict[str, Any]], Awaitable[str]]
+ToolValidator = Callable[[dict[str, Any]], None]
 
 
 @dataclass
@@ -38,6 +39,8 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     run: ToolFn
+    requires_confirmation: bool = False
+    validate: ToolValidator | None = None
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -64,6 +67,7 @@ class AgentResult:
     reponse: str
     etapes: list[Step] = field(default_factory=list)
     tours: int = 0
+    confirmation: dict[str, Any] | None = None
 
 
 def _params(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -338,20 +342,62 @@ def _summary(text: str) -> str:
     return text if len(text) <= MAX_SUMMARY_CHARS else text[: MAX_SUMMARY_CHARS - 1] + "…"
 
 
-async def run_tool(tools: dict[str, Tool], name: str, raw_arguments: Any) -> tuple[dict, str]:
-    """Exécute un outil demandé par le LLM ; une erreur devient un message pour le LLM."""
+def parse_arguments(raw_arguments: Any) -> dict[str, Any]:
+    """Un JSON invalide ne doit jamais devenir implicitement un objet vide."""
     try:
         args = json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
-    except ValueError:
-        args = None
-    if args is None:
-        args = {}
+    except ValueError as exc:
+        raise ValueError("les arguments doivent être un objet JSON valide") from exc
     if not isinstance(args, dict):
-        return {}, "Erreur : les arguments doivent être un objet JSON."
+        raise ValueError("les arguments doivent être un objet JSON")
+    return args
+
+
+def validate_arguments(tool: Tool, args: dict[str, Any]) -> None:
+    properties = tool.parameters.get("properties", {})
+    if any(key not in args for key in tool.parameters.get("required", [])):
+        raise ValueError("un paramètre obligatoire est absent")
+    if tool.parameters.get("additionalProperties") is False and args.keys() - properties.keys():
+        raise ValueError("un paramètre inconnu a été fourni")
+    types = {
+        "string": str,
+        "integer": int,
+        "number": (int, float),
+        "boolean": bool,
+        "object": dict,
+        "array": list,
+    }
+    for key, value in args.items():
+        schema = properties.get(key, {})
+        expected = types.get(schema.get("type"))
+        if expected and (
+            not isinstance(value, expected)
+            or (isinstance(value, bool) and schema.get("type") in ("integer", "number"))
+        ):
+            raise ValueError(f"type invalide pour « {key} »")
+        if "enum" in schema and value not in schema["enum"]:
+            raise ValueError(f"valeur invalide pour « {key} »")
+    if tool.requires_confirmation and tool.validate is None:
+        raise ValueError("cette action ne dispose pas de vérification métier")
+    if tool.validate is not None:
+        tool.validate(args)
+
+
+async def run_tool(
+    tools: dict[str, Tool], name: str, raw_arguments: Any, *, confirmed: bool = False
+) -> tuple[dict, str]:
+    """Exécute un outil demandé par le LLM ; une erreur devient un message pour le LLM."""
+    try:
+        args = parse_arguments(raw_arguments)
+    except ValueError as exc:
+        return {}, f"Erreur : {exc}."
     tool = tools.get(name)
     if tool is None:
         return args, f"Erreur : l'outil « {name} » n'existe pas. Outils : {', '.join(tools)}."
     try:
+        validate_arguments(tool, args)
+        if tool.requires_confirmation and not confirmed:
+            return args, "Erreur : cette action exige une confirmation explicite."
         result = await tool.run(args)
     except ValueError as exc:
         return args, f"Erreur : {exc}."
@@ -373,15 +419,20 @@ async def run_agent(
     settings: Settings,
     message: str,
     document: DocumentContext | None = None,
+    *,
+    history: list[dict[str, Any]] | None = None,
+    available_tools: list[Tool] | None = None,
+    propose_action: Callable[[Tool, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> AgentResult:
     """Boucle de l'agent : choisir un outil, le faire, regarder le résultat ; 5 tours maximum.
 
     Au dernier tour, les outils sont retirés (tool_choice « none ») : le modèle doit répondre.
     """
-    tools = build_tools(document)
+    tools = available_tools if available_tools is not None else build_tools(document)
     by_name = {tool.name: tool for tool in tools}
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": load_system_prompt()},
+        *(history or []),
         {"role": "user", "content": build_user_message(message, document)},
     ]
     steps: list[Step] = []
@@ -398,8 +449,16 @@ async def run_agent(
         reply = await post_chat(client, settings, payload)
         calls = reply.get("tool_calls") or []
         content = reply.get("content")
+        if not isinstance(calls, list) or len(calls) > 8:
+            raise LLMError("Le service d'IA a renvoyé trop d'appels ou des appels invalides.")
 
-        if not calls or last:
+        if last and calls:
+            return AgentResult(
+                reponse="La limite de cinq tours est atteinte. Précisez votre demande.",
+                etapes=steps,
+                tours=tour,
+            )
+        if not calls:
             if not isinstance(content, str) or not content.strip():
                 raise LLMError("Le service d'IA a renvoyé une réponse vide.")
             return AgentResult(reponse=content.strip(), etapes=steps, tours=tour)
@@ -411,9 +470,29 @@ async def run_agent(
                 call_id = call["id"]
                 name = call["function"]["name"]
                 raw_arguments = call["function"].get("arguments", "{}")
-            except (KeyError, TypeError):
+                if not isinstance(call_id, str) or not isinstance(name, str):
+                    raise TypeError
+            except (KeyError, TypeError, AttributeError):
                 raise LLMError("Réponse inattendue du service d'IA.") from None
-            args, result = await run_tool(by_name, name, raw_arguments)
+            tool = by_name.get(name)
+            if tool is not None and tool.requires_confirmation:
+                try:
+                    args = parse_arguments(raw_arguments)
+                    validate_arguments(tool, args)
+                    if propose_action is None:
+                        raise ValueError("la confirmation n'est pas disponible")
+                    confirmation = propose_action(tool, args)
+                except ValueError as exc:
+                    args, result = {}, f"Erreur : {exc}."
+                else:
+                    return AgentResult(
+                        reponse="Cette action attend votre confirmation.",
+                        etapes=steps,
+                        tours=tour,
+                        confirmation=confirmation,
+                    )
+            else:
+                args, result = await run_tool(by_name, name, raw_arguments)
             steps.append(Step(outil=name, arguments=args, resultat=_summary(result)))
             messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
 
