@@ -1,7 +1,7 @@
-"""D├®coupage, stockage vectoriel (SQLite ou PostgreSQL/pgvector) et s├®lection des passages.
+"""Découpage, stockage vectoriel (SQLite ou PostgreSQL/pgvector) et sélection des passages.
 
-La similarit├® est calcul├®e sur des vecteurs normalis├®s (cosinus = produit scalaire).
-Les adapters exposent la m├¬me interface `VectorStore` : la logique m├®tier est partag├®e.
+La similarité est calculée sur des vecteurs normalisés (cosinus = produit scalaire).
+Les adapters exposent la même interface `VectorStore` : la logique métier est partagée.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from app.services.embeddings import Embedder, cosine_similarity, from_blob, norm
 
 CHARS_PER_TOKEN = 3.2
 ARTICLE_RE = re.compile(r"^\s*article\s+\d+", re.IGNORECASE)
-CLAUSE_REF_RE = re.compile(r"(?:article|clause)\s+n?┬░?\s*(\d+[a-z]?)", re.IGNORECASE)
+CLAUSE_REF_RE = re.compile(r"(?:article|clause)\s+n?°?\s*(\d+[a-z]?)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -73,9 +73,9 @@ def _split_long(text: str, budget: int) -> list[str]:
 
 
 def chunk_pages(pages: list[str], budget_tokens: int) -> list[Chunk]:
-    """Blocs d'au plus `budget_tokens` estim├®s, coup├®s sur les titres d'articles."""
+    """Blocs d'au plus `budget_tokens` estimés, coupés sur les titres d'articles."""
     if budget_tokens < 1:
-        raise ValueError("Le budget de tokens doit ├¬tre positif.")
+        raise ValueError("Le budget de tokens doit être positif.")
     pieces: list[tuple[int, str]] = []
     for number, text in _split_sections(pages):
         if estimate_tokens(text) <= budget_tokens:
@@ -109,7 +109,7 @@ def chunk_pages(pages: list[str], budget_tokens: int) -> list[Chunk]:
 
 
 def clause_keywords(question: str) -> list[str]:
-    """R├®f├®rences ┬½ article 3 ┬╗ / ┬½ clause 3 ┬╗ pour compl├®ter la recherche s├®mantique."""
+    """Références « article 3 » / « clause 3 » pour compléter la recherche sémantique."""
     keywords: list[str] = []
     for match in CLAUSE_REF_RE.finditer(question):
         number = match.group(1).casefold()
@@ -145,7 +145,7 @@ class VectorStore(Protocol):
 
 
 class SQLiteVectorStore:
-    """Vecteurs en BLOB float32 ; cosinus brute-force c├┤t├® Python (petits corpus)."""
+    """Vecteurs en BLOB float32 ; cosinus brute-force côté Python (petits corpus)."""
 
     def __init__(self, db: sqlite3.Connection, model: str, dimension: int) -> None:
         self.db = db
@@ -433,7 +433,7 @@ def merge_passages(*groups: list[Passage], top_k: int) -> list[Passage]:
 
 
 def select_relevant(passages: list[Passage], max_chars: int) -> list[Passage]:
-    """Garde les passages les mieux not├®s, dans l'ordre du document, sous le budget."""
+    """Garde les passages les mieux notés, dans l'ordre du document, sous le budget."""
     if max_chars <= 0:
         return []
     selected: list[Passage] = []
@@ -445,7 +445,7 @@ def select_relevant(passages: list[Passage], max_chars: int) -> list[Passage]:
             break
         if len(passage.text) + separator > max_chars - total:
             if remaining > 40:
-                text = passage.text[:remaining].rstrip() + "ÔÇª"
+                text = passage.text[:remaining].rstrip() + "…"
                 selected.append(replace(passage, text=text))
             break
         selected.append(passage)

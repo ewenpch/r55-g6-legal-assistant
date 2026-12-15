@@ -287,6 +287,74 @@ describe('App', () => {
       )
     })
 
+    describe('agent', () => {
+      it('montre la réponse de l’agent et les outils qu’il a utilisés', async () => {
+        const fetchMock = mockApi({
+          ...WITH_DOCUMENT,
+          '/api/agent': {
+            status: 200,
+            body: {
+              reponse: 'Le préavis est de trois mois (p. 2).',
+              etapes: [
+                {
+                  outil: 'rechercher_dans_document',
+                  arguments: { expression: 'préavis' },
+                  resultat: '{"total": 1}',
+                },
+              ],
+              tours: 2,
+            },
+          },
+        })
+        render(<App />)
+
+        await upload()
+        fireEvent.change(await screen.findByLabelText('Votre question'), {
+          target: { value: 'Quel est le préavis ?' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Demander' }))
+
+        expect(
+          await screen.findByText('Le préavis est de trois mois (p. 2).'),
+        ).toBeInTheDocument()
+        expect(
+          screen.getByText(/Outils utilisés : 1 \(2 tours\)/),
+        ).toBeInTheDocument()
+        expect(
+          screen.getByText('Recherche dans le document'),
+        ).toBeInTheDocument()
+        const call = fetchMock.mock.calls.find(([url]) => url === '/api/agent')
+        expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+          message: 'Quel est le préavis ?',
+          document_id: 7,
+        })
+      })
+
+      it('affiche l’erreur du serveur', async () => {
+        mockApi({
+          ...SIGNED_IN,
+          '/api/agent': {
+            status: 503,
+            body: {
+              detail:
+                "La clé d'API du LLM n'est pas configurée sur le serveur.",
+            },
+          },
+        })
+        render(<App />)
+
+        fireEvent.change(await screen.findByLabelText('Votre question'), {
+          target: { value: 'Bonjour' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Demander' }))
+
+        expect(
+          await screen.findByText(/La clé d'API du LLM n'est pas configurée/),
+        ).toBeInTheDocument()
+      })
+    })
+  })
+
   it('permet de basculer entre mode assistant et mode agent', async () => {
     mockApi(SIGNED_IN)
     render(<App />)

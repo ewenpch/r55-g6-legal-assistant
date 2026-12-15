@@ -1,7 +1,7 @@
-"""Embeddings locaux via Ollama (nomic-embed-text), et similarit├® cosinus.
+"""Embeddings locaux via Ollama (nomic-embed-text), et similarité cosinus.
 
-Le texte n'est jamais envoy├® ├á un service externe : seul Ollama, lanc├® en local, calcule
-les vecteurs. Les erreurs ne contiennent ni la cl├® ni le texte soumis.
+Le texte n'est jamais envoyé à un service externe : seul Ollama, lancé en local, calcule
+les vecteurs. Les erreurs ne contiennent ni la clé ni le texte soumis.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from app.config import Settings
 
 
 class EmbeddingError(Exception):
-    """Erreur d'embedding avec un message lisible et un code HTTP associ├®."""
+    """Erreur d'embedding avec un message lisible et un code HTTP associé."""
 
     def __init__(self, message: str, status_code: int = 502) -> None:
         super().__init__(message)
@@ -40,7 +40,7 @@ def normalize(vector: list[float]) -> list[float]:
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:
     if len(a) != len(b):
-        raise ValueError("Les vecteurs n'ont pas la m├¬me dimension.")
+        raise ValueError("Les vecteurs n'ont pas la même dimension.")
     norm_a = math.sqrt(sum(value * value for value in a))
     norm_b = math.sqrt(sum(value * value for value in b))
     if norm_a == 0 or norm_b == 0:
@@ -88,11 +88,11 @@ class OllamaEmbedder:
             )
         except httpx.TimeoutException:
             raise EmbeddingError(
-                "Le service d'embedding a mis trop de temps ├á r├®pondre. R├®essayez.", 504
+                "Le service d'embedding a mis trop de temps à répondre. Réessayez.", 504
             ) from None
         except httpx.HTTPError:
             raise EmbeddingError(
-                "Impossible de joindre le service d'embedding (Ollama). V├®rifiez qu'il est lanc├®.",
+                "Impossible de joindre le service d'embedding (Ollama). Vérifiez qu'il est lancé.",
                 503,
             ) from None
 
@@ -106,7 +106,7 @@ class OllamaEmbedder:
         try:
             embeddings = response.json()["embeddings"]
         except (ValueError, KeyError, TypeError):
-            raise EmbeddingError("R├®ponse inattendue du service d'embedding.") from None
+            raise EmbeddingError("Réponse inattendue du service d'embedding.") from None
         return self._validate(embeddings, len(texts))
 
     async def _embed_legacy(self, texts: list[str]) -> list[list[float]]:
@@ -120,12 +120,12 @@ class OllamaEmbedder:
                 )
             except httpx.TimeoutException:
                 raise EmbeddingError(
-                    "Le service d'embedding a mis trop de temps ├á r├®pondre. R├®essayez.", 504
+                    "Le service d'embedding a mis trop de temps à répondre. Réessayez.", 504
                 ) from None
             except httpx.HTTPError:
                 raise EmbeddingError(
                     "Impossible de joindre le service d'embedding (Ollama)."
-                    " V├®rifiez qu'il est lanc├®.",
+                    " Vérifiez qu'il est lancé.",
                     503,
                 ) from None
             if response.status_code == 404:
@@ -135,13 +135,13 @@ class OllamaEmbedder:
             try:
                 vectors.append(response.json()["embedding"])
             except (ValueError, KeyError, TypeError):
-                raise EmbeddingError("R├®ponse inattendue du service d'embedding.") from None
+                raise EmbeddingError("Réponse inattendue du service d'embedding.") from None
         return self._validate(vectors, len(texts))
 
     def _validate(self, embeddings: object, expected: int) -> list[list[float]]:
         if not isinstance(embeddings, list) or len(embeddings) != expected:
             raise EmbeddingError(
-                "Le service d'embedding a renvoy├® un nombre de vecteurs inattendu."
+                "Le service d'embedding a renvoyé un nombre de vecteurs inattendu."
             )
         vectors: list[list[float]] = []
         for vector in embeddings:
@@ -161,14 +161,14 @@ class OllamaEmbedder:
 
     def _missing_model_error(self) -> EmbeddingError:
         return EmbeddingError(
-            "Le mod├¿le d'embedding n'est pas install├®."
+            "Le modèle d'embedding n'est pas installé."
             f" Lancez : ollama pull {self.model}",
             503,
         )
 
     def _http_error(self, response: httpx.Response) -> EmbeddingError:
         if response.status_code in (401, 403):
-            return EmbeddingError("Le service d'embedding a refus├® la requ├¬te.", 502)
+            return EmbeddingError("Le service d'embedding a refusé la requête.", 502)
         return EmbeddingError(
-            f"Le service d'embedding a renvoy├® une erreur ({response.status_code})."
+            f"Le service d'embedding a renvoyé une erreur ({response.status_code})."
         )

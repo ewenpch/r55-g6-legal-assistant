@@ -1,4 +1,4 @@
-"""Routes de recherche s├®mantique et d'indexation des documents."""
+"""Routes de recherche sémantique et d'indexation des documents."""
 
 from dataclasses import asdict
 from typing import Annotated
@@ -45,7 +45,7 @@ def _ensure_configured(settings: Settings) -> None:
     if not settings.embedding_base_url:
         raise HTTPException(
             status_code=503,
-            detail="La recherche s├®mantique n'est pas configur├®e (EMBEDDING_BASE_URL vide).",
+            detail="La recherche sémantique n'est pas configurée (EMBEDDING_BASE_URL vide).",
         )
 
 
@@ -59,7 +59,7 @@ async def retrieve_document(
     q: str = Query(min_length=2, max_length=500),
     top_k: int = Query(default=5, ge=1, le=20),
 ) -> dict:
-    """Passages les plus pertinents du document pour une question, par similarit├®."""
+    """Passages les plus pertinents du document pour une question, par similarité."""
     _ensure_configured(settings)
     pages = _pages_of(document_id, user, db)
     try:

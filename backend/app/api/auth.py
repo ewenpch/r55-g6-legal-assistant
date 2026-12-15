@@ -11,7 +11,8 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, field_validator
 
 from app.config import Settings, get_settings
-from app.db import Db
+from app.db import Connection, Db
+from app.services.agent_memory import forget_session
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -57,7 +58,7 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _start_session(db: sqlite3.Connection, response: Response, settings: Settings, user_id: int):
+def _start_session(db: Connection, response: Response, settings: Settings, user_id: int):
     token = secrets.token_urlsafe(32)
     expires = datetime.now(UTC) + timedelta(days=SESSION_DAYS)
     db.execute(
@@ -137,6 +138,7 @@ def logout(
 ) -> None:
     if session:
         db.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(session),))
+        forget_session(_hash_token(session))
     response.delete_cookie(COOKIE_NAME)
 
 

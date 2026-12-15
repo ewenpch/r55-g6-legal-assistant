@@ -68,4 +68,14 @@ export interface SearchResult {
   resultats: { page: number; extrait: string }[]
 }
 
-export type AppMode = 'assistant' | 'agent'
+export interface AgentStep {
+  outil: string
+  arguments: Record<string, unknown>
+  resultat: string
+}
+
+export interface AgentAnswer {
+  reponse: string
+  etapes: AgentStep[]
+  tours: number
+}

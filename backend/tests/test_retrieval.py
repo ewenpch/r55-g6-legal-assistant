@@ -51,11 +51,11 @@ def db():
     connection.close()
 
 
-# --- D├®coupage ------------------------------------------------------------------------
+# --- Découpage ------------------------------------------------------------------------
 
 
 def test_chunk_pages_respects_budget_and_keeps_pages() -> None:
-    pages = ["Article 1 - " + "loyer " * 300, "Article 2 - " + "pr├®avis " * 300]
+    pages = ["Article 1 - " + "loyer " * 300, "Article 2 - " + "préavis " * 300]
 
     chunks = chunk_pages(pages, 50)
 
@@ -82,7 +82,7 @@ def test_clause_keywords_detects_article_and_clause_numbers() -> None:
         "article 12",
         "clause 12",
     ]
-    assert clause_keywords("Explique la dur├®e") == []
+    assert clause_keywords("Explique la durée") == []
 
 
 # --- Store SQLite ---------------------------------------------------------------------
@@ -96,7 +96,7 @@ def test_sqlite_store_ranks_and_filters(db) -> None:
     store = _store(db)
     chunks = [
         Chunk(1, 1, 1, "Article 1 - loyer"),
-        Chunk(2, 2, 2, "Article 2 - pr├®avis"),
+        Chunk(2, 2, 2, "Article 2 - préavis"),
     ]
     store.replace_document_chunks(
         user_id=1, document_id=1, chunks=chunks, vectors=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
@@ -124,7 +124,7 @@ def test_sqlite_store_is_idempotent_and_searches_lexically(db) -> None:
     store.replace_document_chunks(
         user_id=1,
         document_id=1,
-        chunks=[Chunk(1, 1, 1, "Article 1 - loyer"), Chunk(2, 1, 1, "Article 2 - pr├®avis")],
+        chunks=[Chunk(1, 1, 1, "Article 1 - loyer"), Chunk(2, 1, 1, "Article 2 - préavis")],
         vectors=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
     )
     store.replace_document_chunks(
@@ -225,7 +225,7 @@ def test_retrieve_for_question_adds_article_references(db) -> None:
     assert all("bail" not in hit.text.casefold() for hit in hits)
 
 
-# --- S├®lection et formatage -----------------------------------------------------------
+# --- Sélection et formatage -----------------------------------------------------------
 
 
 def test_merge_passages_deduplicates_and_keeps_best_score() -> None:
@@ -250,7 +250,7 @@ def test_select_relevant_orders_by_document_and_budget() -> None:
     assert [passage.chunk_index for passage in selected] == [1, 2]
 
     truncated = select_relevant([Passage(1, 1, 1, "A" * 100, 0.9)], 60)
-    assert truncated[0].text == "A" * 60 + "ÔÇª"
+    assert truncated[0].text == "A" * 60 + "…"
 
 
 def test_format_context_has_page_markers() -> None:
@@ -269,7 +269,7 @@ def test_vector_literal_formats_pgvector() -> None:
 
 @pytest.mark.skipif(
     not os.environ.get("TEST_POSTGRES_DSN"),
-    reason="TEST_POSTGRES_DSN non d├®fini (int├®gration pgvector ignor├®e)",
+    reason="TEST_POSTGRES_DSN non défini (intégration pgvector ignorée)",
 )
 def test_pgvector_roundtrip() -> None:
     from app.services.retrieval import PgVectorStore

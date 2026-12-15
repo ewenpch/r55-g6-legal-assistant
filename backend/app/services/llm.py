@@ -47,41 +47,32 @@ def load_system_prompt(path: Path = PROMPT_PATH) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _is_json_generation_failure(response: httpx.Response) -> bool:
+# Codes d'erreur Groq où le modèle a raté sa sortie (JSON ou appel d'outil) : on réessaie.
+RETRYABLE_CODES = ("json_validate_failed", "tool_use_failed")
+
+
+def _error_code(response: httpx.Response) -> str | None:
     if response.status_code != 400:
-        return False
+        return None
     try:
-        return response.json()["error"]["code"] == "json_validate_failed"
+        return response.json()["error"]["code"]
     except (ValueError, KeyError, TypeError):
-        return False
+        return None
 
 
-def build_user_message(text: str, document: str | None = None) -> str:
-    """Clause collée, ou demande + document, séparés par des balises (donnée, pas consigne)."""
-    if document is None:
-        return f"<clause>\n{text}\n</clause>"
-    return f"<document>\n{document}\n</document>\n<demande>\n{text}\n</demande>"
+def _is_json_generation_failure(response: httpx.Response) -> bool:
+    return _error_code(response) in RETRYABLE_CODES
 
 
-async def explain_clause(
-    client: httpx.AsyncClient, settings: Settings, text: str, document: str | None = None
-) -> ExplainResult:
-    """Envoie la clause (ou la demande + le document) au modèle ; renvoie l'explication structurée.
+async def post_chat(client: httpx.AsyncClient, settings: Settings, payload: dict) -> dict:
+    """Envoie une requête /chat/completions et renvoie le message de l'assistant.
 
+    Réessaie (3 essais) quand le modèle rate sa sortie ; traduit les erreurs en LLMError.
     Les messages d'erreur ne contiennent jamais la clé ni le texte de l'utilisateur.
     """
     if not settings.llm_api_key:
         raise LLMError("La clé d'API du LLM n'est pas configurée sur le serveur.", 503)
 
-    payload = {
-        "model": settings.llm_model,
-        "temperature": TEMPERATURE,
-        "response_format": RESPONSE_FORMAT,
-        "messages": [
-            {"role": "system", "content": load_system_prompt()},
-            {"role": "user", "content": build_user_message(text, document)},
-        ],
-    }
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = await client.post(
@@ -114,9 +105,38 @@ async def explain_clause(
         raise LLMError(f"Le service d'IA a renvoyé une erreur ({response.status_code}).")
 
     try:
-        content = response.json()["choices"][0]["message"]["content"]
+        message = response.json()["choices"][0]["message"]
     except (ValueError, KeyError, IndexError, TypeError):
         raise LLMError("Réponse inattendue du service d'IA.") from None
+    if not isinstance(message, dict):
+        raise LLMError("Réponse inattendue du service d'IA.")
+    return message
+
+
+def build_user_message(text: str, document: str | None = None) -> str:
+    """Clause collée, ou demande + document, séparés par des balises (donnée, pas consigne)."""
+    if document is None:
+        return f"<clause>\n{text}\n</clause>"
+    return f"<document>\n{document}\n</document>\n<demande>\n{text}\n</demande>"
+
+
+async def explain_clause(
+    client: httpx.AsyncClient, settings: Settings, text: str, document: str | None = None
+) -> ExplainResult:
+    """Envoie la clause (ou la demande + le document) au modèle ; renvoie l'explication structurée.
+
+    Les messages d'erreur ne contiennent jamais la clé ni le texte de l'utilisateur.
+    """
+    payload = {
+        "model": settings.llm_model,
+        "temperature": TEMPERATURE,
+        "response_format": RESPONSE_FORMAT,
+        "messages": [
+            {"role": "system", "content": load_system_prompt()},
+            {"role": "user", "content": build_user_message(text, document)},
+        ],
+    }
+    content = (await post_chat(client, settings, payload)).get("content")
     if not isinstance(content, str) or not content.strip():
         raise LLMError("Le service d'IA a renvoyé une réponse vide.")
     try:

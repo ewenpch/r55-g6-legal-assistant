@@ -2,6 +2,8 @@
 
 from typing import Annotated
 
+from typing import Annotated
+
 import pymupdf
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from pydantic import BaseModel
@@ -35,7 +37,7 @@ class DocumentDetail(DocumentSummary):
 
 
 def _extract_text(data: bytes) -> tuple[int, str, list[str]]:
-    """Renvoie (nombre de pages, texte joint, texte par page) ou l├¿ve une HTTPException."""
+    """Renvoie (nombre de pages, texte joint, texte par page) ou lève une HTTPException."""
     if not data.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="Ce fichier n'est pas un vrai PDF.")
     try:
@@ -74,7 +76,7 @@ async def upload(
         raise HTTPException(status_code=400, detail="Seuls les fichiers .pdf sont accept├®s.")
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Le fichier d├®passe 5 Mo.")
+        raise HTTPException(status_code=413, detail="Le fichier dépasse 5 Mo.")
     pages, text, page_texts = _extract_text(data)
     cursor = db.execute(
         "INSERT INTO documents (user_id, filename, size, pages, text, content)"

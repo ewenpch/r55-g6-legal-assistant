@@ -1,5 +1,4 @@
 import json
-import sqlite3
 import time
 from typing import Annotated
 
@@ -11,7 +10,7 @@ from app.api.auth import CurrentUser
 from app.api.health import get_http_client
 from app.api.retrieval import get_retrieval
 from app.config import Settings, get_settings
-from app.db import Db
+from app.db import Connection, Db
 from app.services import reperes
 from app.services.llm import LLMError, explain_clause
 from app.services.retrieval import RetrievalService, format_context
@@ -68,7 +67,7 @@ class LogItem(BaseModel):
 
 
 def _log_call(
-    db: sqlite3.Connection,
+    db: Connection,
     user_id: int,
     model: str,
     request: str,
@@ -103,7 +102,7 @@ async def _document_context(
     content: bytes,
     full_text: str,
     question: str,
-) -> tuple[str, list[SourceRef], bool]:
+) -> tuple[str, bool]:
     """Passages pertinents via RAG, sinon repli sur le document complet."""
     if settings.rag_enabled and settings.embedding_base_url:
         try:
@@ -123,15 +122,11 @@ async def _document_context(
             )
             context = format_context(passages, settings.rag_max_context_chars)
             if context:
-                sources = [
-                    SourceRef(page_start=p.page_start, page_end=p.page_end, score=round(p.score, 4))
-                    for p in passages
-                ]
-                return context, sources, True
+                return context, True
         except Exception:
             pass
     if settings.rag_fallback_full_document and len(full_text) <= MAX_DOCUMENT_CHARS:
-        return full_text, [], False
+        return full_text, False
     raise HTTPException(
         status_code=503,
         detail="La recherche sémantique est indisponible et le document est trop long"
@@ -162,7 +157,7 @@ async def explain(
         document_text = row["text"]
         # le document entier n'est pas rejou├® dans le journal
         label = f"[{row['filename']}] {body.text}"
-        context_text, sources, _ = await _document_context(
+        context_text, _ = await _document_context(
             service=service,
             settings=settings,
             user_id=user.id,
