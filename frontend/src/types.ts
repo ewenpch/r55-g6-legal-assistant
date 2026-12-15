@@ -67,3 +67,5 @@ export interface SearchResult {
   total: number
   resultats: { page: number; extrait: string }[]
 }
+
+export type AppMode = 'assistant' | 'agent'

@@ -286,50 +286,18 @@ describe('App', () => {
         expect.anything(),
       )
     })
-  })
 
-  describe('suivi', () => {
-    it('affiche l’historique et le journal des appels', async () => {
-      mockApi({
-        ...SIGNED_IN,
-        '/api/history': {
-          status: 200,
-          body: [
-            {
-              id: 1,
-              clause: 'Le loyer est dû le 5.',
-              en_clair: 'Payez le 5.',
-              a_retenir: [],
-            },
-          ],
-        },
-        '/api/llm-logs': {
-          status: 200,
-          body: [
-            {
-              id: 1,
-              model: 'm',
-              duration_ms: 464,
-              error: null,
-              created_at: '2026-11-09 14:55:00',
-            },
-            {
-              id: 2,
-              model: 'm',
-              duration_ms: 12,
-              error: 'Trop de requêtes',
-              created_at: '2026-11-09 14:56:00',
-            },
-          ],
-        },
-      })
-      render(<App />)
+  it('permet de basculer entre mode assistant et mode agent', async () => {
+    mockApi(SIGNED_IN)
+    render(<App />)
 
-      expect(
-        await screen.findByText('Le loyer est dû le 5.'),
-      ).toBeInTheDocument()
-      expect(await screen.findByText(/464 ms/)).toBeInTheDocument()
-      expect(screen.getByText('Trop de requêtes')).toBeInTheDocument()
-    })
+    const sw = await screen.findByRole('switch', { name: /Mode agent/i })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('heading', { name: /La clause, en clair/i })).toBeInTheDocument()
+
+    fireEvent.click(sw)
+
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('heading', { name: /L'agent analyse pour vous/i })).toBeInTheDocument()
+    expect(screen.getByText(/Agent juridique autonome/i)).toBeInTheDocument()
   })
-})

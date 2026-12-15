@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-mode='assistant'] {
   --bg-950: #040812;
   --bg-900: #071026;
   --bg-850: #0a152e;
@@ -55,6 +56,15 @@
 
   --shadow-glow: 0 0 50px rgba(201, 162, 74, 0.22);
   --shadow-deep: 0 24px 60px -30px rgba(0, 0, 0, 0.92);
+  --bg-glow-a: rgba(79, 131, 232, 0.18);
+  --bg-glow-b: rgba(217, 182, 106, 0.16);
+  --bg-glow-c: rgba(201, 162, 74, 0.22);
+  --bg-glow-d: rgba(79, 131, 232, 0.18);
+  --selection-bg: rgba(217, 182, 106, 0.38);
+  --selection-fg: #071026;
+  --focus-ring: #e8cf96;
+  --scrollbar-thumb-a: #c9a24a;
+  --scrollbar-thumb-b: #4f83e8;
 
   --radius-sm: 10px;
   --radius-md: 16px;
@@ -80,6 +90,57 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color: var(--text-300);
+}
+
+[data-mode='agent'] {
+  --gold-100: #eaf2ff;
+  --gold-200: #cfe0ff;
+  --gold-300: #a9c7ff;
+  --gold-400: #7fb3ff;
+  --gold-500: #4f83e8;
+  --gold-600: #2f5fbf;
+  --gold-700: #1f448f;
+
+  --blue-300: #f4e6bf;
+  --blue-400: #d9b66a;
+  --blue-500: #c9a24a;
+  --blue-600: #a8812f;
+
+  --border-soft: rgba(127, 179, 255, 0.2);
+  --border-strong: rgba(127, 179, 255, 0.52);
+  --glass-bg: rgba(8, 20, 50, 0.68);
+  --glass-bg-strong: rgba(10, 26, 60, 0.86);
+
+  --gradient-primary: linear-gradient(
+    135deg,
+    #cfe0ff 0%,
+    #7fb3ff 42%,
+    #2f5fbf 100%
+  );
+  --gradient-text: linear-gradient(
+    120deg,
+    #f6efdc 0%,
+    #cfe0ff 28%,
+    #7fb3ff 58%,
+    #d9b66a 100%
+  );
+  --gradient-sheen: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(235, 245, 255, 0.5) 45%,
+    transparent 65%
+  );
+
+  --shadow-glow: 0 0 50px rgba(79, 131, 232, 0.28);
+  --bg-glow-a: rgba(217, 182, 106, 0.14);
+  --bg-glow-b: rgba(79, 131, 232, 0.22);
+  --bg-glow-c: rgba(79, 131, 232, 0.26);
+  --bg-glow-d: rgba(217, 182, 106, 0.16);
+  --selection-bg: rgba(127, 179, 255, 0.38);
+  --selection-fg: #071026;
+  --focus-ring: #a9c7ff;
+  --scrollbar-thumb-a: #4f83e8;
+  --scrollbar-thumb-b: #c9a24a;
 }
 
 *,
@@ -126,12 +187,12 @@ textarea {
 }
 
 ::selection {
-  background: rgba(217, 182, 106, 0.38);
-  color: #071026;
+  background: var(--selection-bg);
+  color: var(--selection-fg);
 }
 
 :focus-visible {
-  outline: 2px solid var(--gold-300);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -146,5 +207,5 @@ textarea {
 ::-webkit-scrollbar-thumb {
   border: 2px solid var(--bg-950);
   border-radius: 999px;
-  background: linear-gradient(var(--gold-500), var(--blue-500));
+  background: linear-gradient(var(--scrollbar-thumb-a), var(--scrollbar-thumb-b));
 }
