@@ -42,6 +42,10 @@ async function ask(text: string, label: string | RegExp = 'Clause de contrat') {
   fireEvent.click(screen.getByRole('button', { name: /Expliquer|Poser/ }))
 }
 
+async function switchToAgent() {
+  fireEvent.click(await screen.findByRole('switch', { name: /Mode agent/i }))
+}
+
 async function upload() {
   const file = new File(['%PDF-1.4'], 'bail.pdf', { type: 'application/pdf' })
   fireEvent.change(await screen.findByLabelText(/Déposer un PDF/), {
@@ -63,6 +67,7 @@ describe('App', () => {
       expect(
         screen.queryByLabelText('Clause de contrat'),
       ).not.toBeInTheDocument()
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     })
 
     it('affiche l’erreur du serveur quand la connexion échoue', async () => {
@@ -112,12 +117,17 @@ describe('App', () => {
       mockApi({ ...SIGNED_IN, '/api/auth/logout': { status: 204 } })
       render(<App />)
 
+      await switchToAgent()
       fireEvent.click(
         await screen.findByRole('button', { name: /Se déconnecter/ }),
       )
 
       expect(
         await screen.findByRole('heading', { name: 'Connexion' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('heading', { name: /La clause, en clair/i }),
       ).toBeInTheDocument()
     })
 
@@ -309,6 +319,7 @@ describe('App', () => {
         render(<App />)
 
         await upload()
+        await switchToAgent()
         fireEvent.change(await screen.findByLabelText('Votre question'), {
           target: { value: 'Quel est le préavis ?' },
         })
@@ -343,6 +354,7 @@ describe('App', () => {
         })
         render(<App />)
 
+        await switchToAgent()
         fireEvent.change(await screen.findByLabelText('Votre question'), {
           target: { value: 'Bonjour' },
         })
@@ -409,6 +421,7 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { name: /La clause, en clair/i }),
     ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Votre question')).not.toBeInTheDocument()
 
     fireEvent.click(sw)
 
@@ -417,5 +430,6 @@ describe('App', () => {
       screen.getByRole('heading', { name: /L'agent analyse pour vous/i }),
     ).toBeInTheDocument()
     expect(screen.getByText(/Agent juridique autonome/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Votre question')).toBeInTheDocument()
   })
 })

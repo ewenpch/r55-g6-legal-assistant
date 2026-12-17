@@ -63,11 +63,13 @@ export function Workspace({ onExpired, mode }: WorkspaceProps) {
         </div>
       </main>
       <div className="app__extra">
-        <AgentPanel
-          document={docs.selected}
-          onExpired={onExpired}
-          onDone={onDone}
-        />
+        {mode === 'agent' && (
+          <AgentPanel
+            document={docs.selected}
+            onExpired={onExpired}
+            onDone={onDone}
+          />
+        )}
         {docs.selected && (
           <DocumentTools key={docs.selected.id} document={docs.selected} />
         )}

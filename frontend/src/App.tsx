@@ -13,7 +13,9 @@ import './App.css'
 
 function App() {
   const { user, authenticate, logout, expire } = useAuth()
-  const [mode, setMode] = useState<AppMode>('assistant')
+  const [selectedMode, setMode] = useState<AppMode>('assistant')
+  // Le mode agent n'existe qu'une fois connecté : connexion et chargement restent en mode assistant.
+  const mode: AppMode = user ? selectedMode : 'assistant'
 
   useEffect(() => {
     document.documentElement.dataset.mode = mode
@@ -23,7 +25,7 @@ function App() {
     <>
       <BackgroundFX mode={mode} />
       <div className="app" data-mode={mode}>
-        <ModeLever mode={mode} onChange={setMode} />
+        {user && <ModeLever mode={mode} onChange={setMode} />}
         {user && <UserBar user={user} onLogout={logout} />}
         <Header mode={mode} />
         {user === undefined ? (
