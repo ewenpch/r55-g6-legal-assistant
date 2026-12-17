@@ -1661,6 +1661,24 @@ input {
   cursor: pointer;
 }
 
+.agent__steps summary:focus-visible {
+  outline: 2px solid var(--gold-400);
+  outline-offset: 4px;
+}
+
+.agent__tool-name {
+  display: block;
+  color: var(--text-500);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.agent__no-tools {
+  margin: 0 24px 16px;
+  color: var(--text-500);
+  font-size: 0.8rem;
+}
+
 .agent__steps ol {
   display: grid;
   gap: 8px;
