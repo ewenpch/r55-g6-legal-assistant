@@ -17,9 +17,19 @@ const TOOL_LABELS: Record<string, string> = {
 const ACCENTS = ['gold', 'blue', 'seal'] as const
 
 function formatArguments(args: Record<string, unknown>): string {
-  return Object.values(args)
-    .map((value) => String(value))
+  return Object.entries(args)
+    .map(([name, value]) => `${name} : ${formatValue(value)}`)
     .join(' · ')
+}
+
+function formatValue(value: unknown): string {
+  if (value === null) return 'aucune valeur'
+  if (Array.isArray(value)) return value.map(formatValue).join(', ')
+  if (typeof value === 'object') {
+    return formatArguments(value as Record<string, unknown>)
+  }
+  if (typeof value === 'boolean') return value ? 'oui' : 'non'
+  return String(value)
 }
 
 interface AgentAnswerCardProps {
@@ -61,17 +71,23 @@ export function AgentAnswerCard({ answer }: AgentAnswerCardProps) {
             {answer.etapes.map((step, index) => (
               <li key={index}>
                 <strong>{TOOL_LABELS[step.outil] ?? step.outil}</strong>
-                {Object.keys(step.arguments).length > 0 && (
-                  <span className="chip__page">
-                    {' '}
-                    {formatArguments(step.arguments)}
-                  </span>
-                )}
-                <p>{step.resultat}</p>
+                <code className="agent__tool-name">{step.outil}</code>
+                <p className="agent__arguments">
+                  <strong>Paramètres :</strong>{' '}
+                  {Object.keys(step.arguments).length > 0
+                    ? formatArguments(step.arguments)
+                    : 'Aucun paramètre'}
+                </p>
+                <p>
+                  <strong>Résultat :</strong> {step.resultat}
+                </p>
               </li>
             ))}
           </ol>
         </details>
+      )}
+      {answer.etapes.length === 0 && (
+        <p className="agent__no-tools">Réponse sans appel d’outil.</p>
       )}
 
       <LegalNotice />

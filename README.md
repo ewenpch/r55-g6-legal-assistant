@@ -249,6 +249,21 @@ Sans `TURSO_DATABASE_URL` sur Vercel, le backend retombe sur `/tmp/app.db`, non 
 - [Kanban (GitHub Project)](https://github.com/users/ewenpch/projects/3)
 # Partie Agent : boucle, mémoire et accord (C et D)
 
+## Bonus : trace des outils
+
+Sous la réponse de l'agent, « Outils utilisés » ouvre un encadré replié par défaut.
+Il montre les appels dans l'ordre : nom lisible, identifiant technique, paramètres
+nommés et résumé du résultat renvoyé par le serveur. Une réponse sans outil est
+signalée explicitement. Les résultats sont affichés comme du texte React.
+
+Pour la démonstration, sélectionner un contrat fictif contenant une durée de
+préavis puis demander : « Lis la clause de préavis et calcule sa date de fin si
+je le donne aujourd'hui. » Déplier la trace et capturer les appels de lecture
+et de calcul. Le modèle choisit ses outils ; le test automatisé à deux appels
+est déterministe. Voir `tests-agent.md` pour le scénario du bonus.
+
+Tests : `cd frontend`, puis `npm test -- AgentAnswerCard.test.tsx`.
+
 L'agent s'exécute sur FastAPI : navigateur → `/api/agent` → boucle Groq →
 registre d'outils serveur → résultats → réponse. Les clés restent sur le serveur.
 Le registre existant conserve ses outils de lecture. L'équipe Outils peut fournir
