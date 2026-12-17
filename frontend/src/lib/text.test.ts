@@ -23,6 +23,18 @@ describe('splitIntoBlocks', () => {
     ])
   })
 
+  it('ne coupe pas après une abréviation', () => {
+    expect(
+      splitIntoBlocks(
+        'Le préavis est de trois mois (p. 2). Voir art. 3 et cf. annexe. Fin.',
+      ),
+    ).toEqual([
+      'Le préavis est de trois mois (p. 2).',
+      'Voir art. 3 et cf. annexe.',
+      'Fin.',
+    ])
+  })
+
   it('privilégie les paragraphes', () => {
     expect(
       splitIntoBlocks('Premier paragraphe.\n\nSecond paragraphe.'),

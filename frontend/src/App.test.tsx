@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -42,7 +48,8 @@ async function ask(text: string, label: string | RegExp = 'Clause de contrat') {
   fireEvent.click(screen.getByRole('button', { name: /Expliquer|Poser/ }))
 }
 
-async function switchToAgent() {
+/** Bascule assistant ⇄ agent. */
+async function toggleMode() {
   fireEvent.click(await screen.findByRole('switch', { name: /Mode agent/i }))
 }
 
@@ -117,7 +124,7 @@ describe('App', () => {
       mockApi({ ...SIGNED_IN, '/api/auth/logout': { status: 204 } })
       render(<App />)
 
-      await switchToAgent()
+      await toggleMode()
       fireEvent.click(
         await screen.findByRole('button', { name: /Se déconnecter/ }),
       )
@@ -319,21 +326,36 @@ describe('App', () => {
         render(<App />)
 
         await upload()
-        await switchToAgent()
+        await toggleMode()
         fireEvent.change(await screen.findByLabelText('Votre question'), {
           target: { value: 'Quel est le préavis ?' },
         })
         fireEvent.click(screen.getByRole('button', { name: 'Demander' }))
 
+        const card = await screen.findByRole('region', {
+          name: 'Réponse de l’agent',
+        })
+        expect(card).toHaveTextContent('Le préavis est de trois mois (p. 2).')
         expect(
-          await screen.findByText('Le préavis est de trois mois (p. 2).'),
+          within(card).getByText(/Outils utilisés : 1 \(2 tours\)/),
         ).toBeInTheDocument()
         expect(
-          screen.getByText(/Outils utilisés : 1 \(2 tours\)/),
+          within(card).getByText('Recherche dans le document'),
         ).toBeInTheDocument()
+
+        // Retour en mode assistant : la réponse de l'agent laisse sa place, puis revient.
+        await toggleMode()
         expect(
-          screen.getByText('Recherche dans le document'),
+          screen.queryByRole('region', { name: 'Réponse de l’agent' }),
+        ).not.toBeInTheDocument()
+        expect(screen.getByLabelText(/Votre demande sur/)).toBeVisible()
+        await toggleMode()
+        expect(
+          screen.getByRole('region', { name: 'Réponse de l’agent' }),
         ).toBeInTheDocument()
+        expect(screen.getByLabelText('Votre question')).toHaveValue(
+          'Quel est le préavis ?',
+        )
         const call = fetchMock.mock.calls.find(([url]) => url === '/api/agent')
         expect(JSON.parse(String(call?.[1]?.body))).toEqual({
           message: 'Quel est le préavis ?',
@@ -354,7 +376,7 @@ describe('App', () => {
         })
         render(<App />)
 
-        await switchToAgent()
+        await toggleMode()
         fireEvent.change(await screen.findByLabelText('Votre question'), {
           target: { value: 'Bonjour' },
         })
@@ -421,7 +443,8 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { name: /La clause, en clair/i }),
     ).toBeInTheDocument()
-    expect(screen.queryByLabelText('Votre question')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Clause de contrat')).toBeVisible()
+    expect(screen.getByLabelText('Votre question')).not.toBeVisible()
 
     fireEvent.click(sw)
 
@@ -430,6 +453,10 @@ describe('App', () => {
       screen.getByRole('heading', { name: /L'agent analyse pour vous/i }),
     ).toBeInTheDocument()
     expect(screen.getByText(/Agent juridique autonome/i)).toBeInTheDocument()
-    expect(screen.getByLabelText('Votre question')).toBeInTheDocument()
+    expect(screen.getByLabelText('Votre question')).toBeVisible()
+    expect(screen.getByLabelText('Clause de contrat')).not.toBeVisible()
+    expect(
+      screen.getByText(/L'analyse de l'agent apparaîtra ici/),
+    ).toBeVisible()
   })
 })

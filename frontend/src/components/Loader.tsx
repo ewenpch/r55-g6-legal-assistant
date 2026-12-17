@@ -1,6 +1,11 @@
+import type { AppMode } from '../types'
 import { LexiMark } from './LexiMark'
 
-export function Loader() {
+interface LoaderProps {
+  mode?: AppMode
+}
+
+export function Loader({ mode = 'assistant' }: LoaderProps) {
   return (
     <section
       className="loader"
@@ -14,7 +19,9 @@ export function Loader() {
       <div className="loader__text">
         <p className="loader__title">Analyse en cours…</p>
         <p className="loader__hint">
-          Lexi lit la clause et la reformule en langage clair.
+          {mode === 'agent'
+            ? 'L’agent cherche dans le document, lit les pages utiles et fait les calculs.'
+            : 'Lexi lit la clause et la reformule en langage clair.'}
         </p>
       </div>
       <div className="loader__lines" aria-hidden="true">

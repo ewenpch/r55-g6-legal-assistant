@@ -741,6 +741,7 @@
 .answer__head,
 .answer__explain,
 .answer__retain,
+.answer > .agent__steps,
 .answer > .notice {
   position: relative;
   z-index: 1;
@@ -1645,18 +1646,12 @@ input {
   flex-direction: column;
 }
 
-.agent__answer {
-  display: grid;
-  gap: 12px;
+/* Les saisies des deux modes restent montées : la masquée ne doit pas s'afficher. */
+.panel[hidden] {
+  display: none;
 }
 
-.agent__reply {
-  padding: 12px 14px;
-  border-left: 2px solid var(--gold-500);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: rgba(217, 182, 106, 0.05);
-  color: var(--text-200);
-  line-height: 1.6;
+.answer__explain--agent .answer__sentence {
   white-space: pre-line;
 }
 
@@ -1793,8 +1788,7 @@ input {
     align-items: start;
   }
 
-  .app__extra > .tools,
-  .app__extra > .agent {
+  .app__extra > .tools {
     grid-column: 1 / -1;
   }
 }

@@ -43,6 +43,9 @@ export function tokenize(text: string): Segment[] {
   return segments
 }
 
+/** Fin de phrase, sauf après une abréviation courante : « (p. 2) », « art. 3 », « cf. », « M. ». */
+const SENTENCE_BREAK = /(?<=[.!?])(?<!\b(?:p|pp|art|Art|al|cf|ex|M)\.)\s+/
+
 export function splitIntoBlocks(text: string): string[] {
   const trimmed = text.trim()
   if (!trimmed) return []
@@ -55,7 +58,7 @@ export function splitIntoBlocks(text: string): string[] {
   if (paragraphs.length > 1) return paragraphs
 
   const sentences = trimmed
-    .split(/(?<=[.!?])\s+/)
+    .split(SENTENCE_BREAK)
     .map((sentence) => sentence.trim())
     .filter(Boolean)
 

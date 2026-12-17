@@ -12,13 +12,14 @@ export function EmptyState({ documentName, mode }: EmptyStateProps) {
     mode === 'agent'
       ? "L'analyse de l'agent apparaîtra ici"
       : 'Votre explication apparaîtra ici'
-  const hint = documentName
-    ? mode === 'agent'
-      ? `Demandez par exemple « Explique la clause 3 » : l'agent la retrouve dans ${documentName}.`
-      : `Demandez par exemple « Explique la clause 3 » : Lexi la retrouve dans ${documentName}.`
-    : mode === 'agent'
-      ? "Collez une clause ou déposez un contrat : l'agent l'analyse en langage clair."
-      : "Collez une clause ou déposez un contrat : Lexi l'explique en langage clair."
+  const hint =
+    mode === 'agent'
+      ? documentName
+        ? `Posez une question, par exemple « Quand se termine le préavis ? » : l'agent cherche la réponse dans ${documentName}.`
+        : "Posez une question : l'agent définit un terme ou calcule une échéance. Sélectionnez un PDF pour qu'il cherche dedans."
+      : documentName
+        ? `Demandez par exemple « Explique la clause 3 » : Lexi la retrouve dans ${documentName}.`
+        : "Collez une clause ou déposez un contrat : Lexi l'explique en langage clair."
 
   return (
     <section className="empty" aria-label="Aucune analyse">

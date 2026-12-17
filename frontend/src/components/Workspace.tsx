@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useDocuments } from '../hooks/useDocuments'
+import { useAgent } from '../hooks/useAgent'
 import { useExplainClause } from '../hooks/useExplainClause'
+import { AgentAnswerCard } from './AgentAnswerCard'
 import { AgentPanel } from './AgentPanel'
 import { AnswerCard } from './AnswerCard'
 import { ClauseForm } from './ClauseForm'
@@ -28,17 +30,38 @@ export function Workspace({ onExpired, mode }: WorkspaceProps) {
     onExpired,
     onDone,
   })
+  const agent = useAgent({ documentId: docs.selected?.id, onExpired, onDone })
+  const isAgent = mode === 'agent'
+  const busy = isAgent ? agent.loading : loading
+  const answered = isAgent ? agent.answer !== null : answer !== null
 
   return (
     <>
       <main className="app__main">
         <div className="app__side">
-          <section className="panel" aria-label="Saisie de la clause">
+          {/* Les deux saisies restent montées : chaque mode garde sa question en cours. */}
+          <section
+            className="panel"
+            aria-label="Saisie de la clause"
+            hidden={isAgent}
+          >
             <ClauseForm
               loading={loading}
               error={error}
               document={docs.selected}
               onSubmit={explain}
+            />
+          </section>
+          <section
+            className="panel agent"
+            aria-label="Question à l’agent"
+            hidden={!isAgent}
+          >
+            <AgentPanel
+              loading={agent.loading}
+              error={agent.error}
+              document={docs.selected}
+              onSubmit={agent.ask}
             />
           </section>
           <DocumentsPanel
@@ -52,10 +75,12 @@ export function Workspace({ onExpired, mode }: WorkspaceProps) {
           />
         </div>
         <div className="app__result" aria-live="polite">
-          <JusticeGavel active={answer !== null} />
-          {loading ? (
-            <Loader />
-          ) : answer ? (
+          <JusticeGavel active={answered} />
+          {busy ? (
+            <Loader mode={mode} />
+          ) : isAgent && agent.answer ? (
+            <AgentAnswerCard answer={agent.answer} />
+          ) : !isAgent && answer ? (
             <AnswerCard answer={answer} />
           ) : (
             <EmptyState documentName={docs.selected?.filename} mode={mode} />
@@ -63,13 +88,6 @@ export function Workspace({ onExpired, mode }: WorkspaceProps) {
         </div>
       </main>
       <div className="app__extra">
-        {mode === 'agent' && (
-          <AgentPanel
-            document={docs.selected}
-            onExpired={onExpired}
-            onDone={onDone}
-          />
-        )}
         {docs.selected && (
           <DocumentTools key={docs.selected.id} document={docs.selected} />
         )}
