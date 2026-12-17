@@ -11,13 +11,15 @@ import { HistoryPanel } from './HistoryPanel'
 import { JusticeGavel } from './JusticeGavel'
 import { Loader } from './Loader'
 import { LogsPanel } from './LogsPanel'
+import type { AppMode } from '../types'
 
 interface WorkspaceProps {
   onExpired: () => void
+  mode: AppMode
 }
 
 /** Espace de travail d'un utilisateur connecté : documents, question, résultat, suivi. */
-export function Workspace({ onExpired }: WorkspaceProps) {
+export function Workspace({ onExpired, mode }: WorkspaceProps) {
   const docs = useDocuments()
   const [refresh, setRefresh] = useState(0)
   const onDone = useCallback(() => setRefresh((n) => n + 1), [])
@@ -56,7 +58,7 @@ export function Workspace({ onExpired }: WorkspaceProps) {
           ) : answer ? (
             <AnswerCard answer={answer} />
           ) : (
-            <EmptyState documentName={docs.selected?.filename} />
+            <EmptyState documentName={docs.selected?.filename} mode={mode} />
           )}
         </div>
       </main>

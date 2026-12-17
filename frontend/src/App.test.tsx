@@ -399,4 +399,23 @@ describe('App', () => {
       expect(screen.getByText('Trop de requêtes')).toBeInTheDocument()
     })
   })
+
+  it('permet de basculer entre mode assistant et mode agent', async () => {
+    mockApi(SIGNED_IN)
+    render(<App />)
+
+    const sw = await screen.findByRole('switch', { name: /Mode agent/i })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    expect(
+      screen.getByRole('heading', { name: /La clause, en clair/i }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(sw)
+
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    expect(
+      screen.getByRole('heading', { name: /L'agent analyse pour vous/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Agent juridique autonome/i)).toBeInTheDocument()
+  })
 })

@@ -64,6 +64,7 @@ def test_explain_success_sends_prompt_and_key() -> None:
         "en_clair": "Vous payez le 5.",
         "a_retenir": ["Date : le 5"],
         "extrait": "",
+        "sources": [],
     }
     assert '"strict":true' in seen["body"].replace(" ", "")
     assert seen["auth"] == f"Bearer {KEY}"

@@ -43,10 +43,17 @@ class ExplainRequest(BaseModel):
         return value
 
 
+class SourceRef(BaseModel):
+    page_start: int
+    page_end: int
+    score: float
+
+
 class ExplainResponse(BaseModel):
     en_clair: str
     a_retenir: list[str]
     extrait: str = ""
+    sources: list[SourceRef] = []
 
 
 class LogItem(BaseModel):
@@ -95,7 +102,7 @@ async def _document_context(
     content: bytes,
     full_text: str,
     question: str,
-) -> tuple[str, bool]:
+) -> tuple[str, list[SourceRef], bool]:
     """Passages pertinents via RAG, sinon repli sur le document complet."""
     if settings.rag_enabled and settings.embedding_base_url:
         try:
@@ -115,11 +122,15 @@ async def _document_context(
             )
             context = format_context(passages, settings.rag_max_context_chars)
             if context:
-                return context, True
+                sources = [
+                    SourceRef(page_start=p.page_start, page_end=p.page_end, score=round(p.score, 4))
+                    for p in passages
+                ]
+                return context, sources, True
         except Exception:
             pass
     if settings.rag_fallback_full_document and len(full_text) <= MAX_DOCUMENT_CHARS:
-        return full_text, False
+        return full_text, [], False
     raise HTTPException(
         status_code=503,
         detail="La recherche sémantique est indisponible et le document est trop long"
@@ -138,6 +149,7 @@ async def explain(
 ) -> ExplainResponse:
     context_text: str | None = None
     document_text: str | None = None
+    sources: list[SourceRef] = []
     label = body.text
     if body.document_id is not None:
         row = db.execute(
@@ -149,7 +161,7 @@ async def explain(
         document_text = row["text"]
         # le document entier n'est pas rejoué dans le journal
         label = f"[{row['filename']}] {body.text}"
-        context_text, _ = await _document_context(
+        context_text, sources, _ = await _document_context(
             service=service,
             settings=settings,
             user_id=user.id,
@@ -177,7 +189,9 @@ async def explain(
         "INSERT INTO explanations (user_id, clause, en_clair, a_retenir) VALUES (?, ?, ?, ?)",
         (user.id, label, result.en_clair, json.dumps(result.a_retenir, ensure_ascii=False)),
     )
-    return ExplainResponse(en_clair=result.en_clair, a_retenir=result.a_retenir, extrait=extrait)
+    return ExplainResponse(
+        en_clair=result.en_clair, a_retenir=result.a_retenir, extrait=extrait, sources=sources
+    )
 
 
 @router.get("/history")

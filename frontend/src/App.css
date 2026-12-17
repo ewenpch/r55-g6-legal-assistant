@@ -6,15 +6,12 @@
   background:
     radial-gradient(
       1200px 900px at 12% -10%,
-      rgba(79, 131, 232, 0.18),
+      var(--bg-glow-a),
       transparent 60%
     ),
-    radial-gradient(
-      1100px 800px at 88% 0%,
-      rgba(217, 182, 106, 0.16),
-      transparent 55%
-    ),
+    radial-gradient(1100px 800px at 88% 0%, var(--bg-glow-b), transparent 55%),
     linear-gradient(160deg, var(--bg-900) 0%, var(--bg-800) 45%, #0a1226 100%);
+  transition: background 700ms var(--ease-out);
 }
 
 .background__glow {
@@ -22,16 +19,9 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(
-      60vw 50vh at 50% 108%,
-      rgba(201, 162, 74, 0.22),
-      transparent 70%
-    ),
-    radial-gradient(
-      40vw 40vh at 15% 92%,
-      rgba(79, 131, 232, 0.18),
-      transparent 70%
-    );
+    radial-gradient(60vw 50vh at 50% 108%, var(--bg-glow-c), transparent 70%),
+    radial-gradient(40vw 40vh at 15% 92%, var(--bg-glow-d), transparent 70%);
+  transition: background 700ms var(--ease-out);
 }
 
 .background__watermark {
@@ -45,6 +35,7 @@
   filter: blur(0.4px);
   pointer-events: none;
   animation: watermark-drift 30s ease-in-out infinite;
+  transition: color 700ms var(--ease-out);
 }
 
 .background__vignette {
@@ -64,6 +55,13 @@
   position: absolute;
   inset: 0;
   mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+  pointer-events: none;
+}
+
+.waves.is-active {
+  opacity: 1;
 }
 
 .waves__layer {
@@ -131,6 +129,96 @@
   opacity: 0.25;
 }
 
+.mode-lever {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: rgba(7, 16, 38, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    var(--shadow-deep),
+    0 0 24px rgba(0, 0, 0, 0.25);
+  transition:
+    border-color 500ms var(--ease-out),
+    background 500ms var(--ease-out);
+}
+
+.mode-lever__label {
+  color: var(--text-500);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  transition: color 400ms var(--ease-out);
+  user-select: none;
+}
+
+.mode-lever__label.is-active {
+  color: var(--gold-300);
+}
+
+.mode-lever__track {
+  position: relative;
+  width: 30px;
+  height: 64px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(217, 182, 106, 0.18),
+    rgba(79, 131, 232, 0.12)
+  );
+  cursor: pointer;
+  transition:
+    border-color 400ms var(--ease-out),
+    box-shadow 400ms var(--ease-out),
+    background 500ms var(--ease-out);
+}
+
+.mode-lever__track:hover {
+  box-shadow: 0 0 18px var(--shadow-glow);
+}
+
+.mode-lever__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gradient-primary);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(201, 162, 74, 0.35);
+  transition:
+    transform 420ms var(--ease-spring),
+    background 500ms var(--ease-out),
+    box-shadow 500ms var(--ease-out);
+}
+
+.mode-lever__track.is-agent .mode-lever__thumb {
+  transform: translateY(34px);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 0 16px rgba(79, 131, 232, 0.45);
+}
+
+.mode-lever__track:focus-visible {
+  outline-offset: 4px;
+}
 .app {
   position: relative;
   z-index: 1;
@@ -235,6 +323,10 @@
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+  transition:
+    color 500ms var(--ease-out),
+    border-color 500ms var(--ease-out),
+    background 500ms var(--ease-out);
 }
 
 .hero__eyebrow {
@@ -243,6 +335,7 @@
   font-weight: 600;
   letter-spacing: 0.24em;
   text-transform: uppercase;
+  transition: color 500ms var(--ease-out);
 }
 
 .hero__title {
@@ -317,6 +410,9 @@
   box-shadow:
     var(--shadow-deep),
     inset 0 1px 0 rgba(244, 230, 191, 0.06);
+  transition:
+    border-color 500ms var(--ease-out),
+    box-shadow 500ms var(--ease-out);
 }
 
 .panel::before,
@@ -1033,6 +1129,14 @@
 @media (max-width: 640px) {
   .app {
     width: calc(100% - 32px);
+  }
+
+  .mode-lever {
+    top: auto;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    right: 10px;
+    transform: none;
+    padding: 10px 8px;
   }
 
   .hero__badge {
